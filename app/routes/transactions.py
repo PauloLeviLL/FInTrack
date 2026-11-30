@@ -309,6 +309,7 @@ def create_transaction():
     }), 201
 
 
+
 @transactions_bp.route("/<int:transaction_id>", methods=["PUT"])
 def update_transaction(transaction_id):
     transaction = db.session.get(Transaction, transaction_id)
@@ -321,14 +322,24 @@ def update_transaction(transaction_id):
     if not data:
         return jsonify({"error": "Dados não fornecidos"}), 400
 
+    # Prepara os valores atuais
+    new_title = transaction.title
+    new_amount = transaction.amount
+    new_type = transaction.type
+    new_category = transaction.category
+    new_date = transaction.date
+    new_description = transaction.description
+
+    # Valida o título
     if "title" in data:
         title = data["title"]
 
         if not isinstance(title, str) or not title.strip():
             return jsonify({"error": "Título inválido"}), 400
 
-        transaction.title = title.strip()
+        new_title = title.strip()
 
+    # Valida o valor
     if "amount" in data:
         try:
             amount = Decimal(str(data["amount"]))
@@ -336,17 +347,19 @@ def update_transaction(transaction_id):
             if not amount.is_finite() or amount <= 0:
                 raise InvalidOperation
 
-            transaction.amount = amount
+            new_amount = amount
 
         except (InvalidOperation, TypeError, ValueError):
             return jsonify({"error": "Valor inválido"}), 400
 
+    # Valida o tipo
     if "type" in data:
         if data["type"] not in ["income", "expense"]:
             return jsonify({"error": "Tipo inválido"}), 400
 
-        transaction.type = data["type"]
+        new_type = data["type"]
 
+    # Valida a categoria
     if "category_id" in data:
         try:
             category_id = int(data["category_id"])
@@ -358,22 +371,32 @@ def update_transaction(transaction_id):
         if not category:
             return jsonify({"error": "Categoria não encontrada"}), 404
 
-        transaction.category_id = category_id
+        new_category = category
 
-    # Verifica se a categoria combina com o tipo atualizado
-    if transaction.category.type != transaction.type:
+    # Verifica compatibilidade entre categoria e tipo
+    if new_category.type != new_type:
         return jsonify({
             "error": "A categoria não corresponde ao tipo da transação"
         }), 400
 
+    # Valida a data
     if "date" in data:
         try:
-            transaction.date = date.fromisoformat(data["date"])
+            new_date = date.fromisoformat(data["date"])
         except (TypeError, ValueError):
             return jsonify({"error": "Data inválida"}), 400
 
+    # Atualiza a descrição
     if "description" in data:
-        transaction.description = data["description"]
+        new_description = data["description"]
+
+    # Aplica as alterações somente após todas as validações
+    transaction.title = new_title
+    transaction.amount = new_amount
+    transaction.type = new_type
+    transaction.category = new_category
+    transaction.date = new_date
+    transaction.description = new_description
 
     db.session.commit()
 

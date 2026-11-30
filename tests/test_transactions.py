@@ -379,3 +379,35 @@ def test_impedir_edicao_com_categoria_incompativel(client):
     assert resposta.json["error"] == (
         "A categoria não corresponde ao tipo da transação"
     )
+
+
+def test_edicao_invalida_nao_altera_dados_originais(client):
+    category_id = criar_categoria(client)
+
+    criacao = criar_transacao(
+        client,
+        category_id,
+        titulo="Compra no mercado"
+    )
+
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={
+            "title": "Compra atualizada",
+            "category_id": 9999
+        }
+    )
+
+    assert resposta.status_code == 404
+
+    # Consulta novamente a transação no banco
+    consulta = client.get("/transactions/")
+
+    transacao = next(
+        item for item in consulta.json["transactions"]
+        if item["id"] == transaction_id
+    )
+
+    assert transacao["title"] == "Compra no mercado"
