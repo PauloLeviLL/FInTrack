@@ -162,3 +162,220 @@ def test_resumo_financeiro(client):
     assert resposta.json["total_income"] == "3000.00"
     assert resposta.json["total_expense"] == "500.00"
     assert resposta.json["balance"] == "2500.00"
+
+
+def test_impedir_transacao_sem_dados(client):
+    resposta = client.post(
+        "/transactions/",
+        json={}
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_titulo_vazio(client):
+    category_id = criar_categoria(client)
+
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "   ",
+            "amount": "150.00",
+            "type": "expense",
+            "category_id": category_id
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_tipo_invalido(client):
+    category_id = criar_categoria(client)
+
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "150.00",
+            "type": "invalido",
+            "category_id": category_id
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_valor_nao_numerico(client):
+    category_id = criar_categoria(client)
+
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "abc",
+            "type": "expense",
+            "category_id": category_id
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_valor_zero(client):
+    category_id = criar_categoria(client)
+
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "0",
+            "type": "expense",
+            "category_id": category_id
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_categoria_invalida(client):
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "150.00",
+            "type": "expense",
+            "category_id": "abc"
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_categoria_inexistente(client):
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "150.00",
+            "type": "expense",
+            "category_id": 999
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_transacao_com_data_invalida(client):
+    category_id = criar_categoria(client)
+
+    resposta = client.post(
+        "/transactions/",
+        json={
+            "title": "Compra",
+            "amount": "150.00",
+            "type": "expense",
+            "category_id": category_id,
+            "date": "data-invalida"
+        }
+    )
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_impedir_edicao_com_titulo_vazio(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"title": "   "}
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json["error"] == "Título inválido"
+
+
+def test_impedir_edicao_com_valor_invalido(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"amount": "abc"}
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json["error"] == "Valor inválido"
+
+
+def test_impedir_edicao_com_data_invalida(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"date": "data-invalida"}
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json["error"] == "Data inválida"
+
+
+def test_impedir_edicao_com_tipo_invalido(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"type": "transfer"}
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json["error"] == "Tipo inválido"
+
+
+def test_impedir_edicao_com_categoria_inexistente(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"category_id": 9999}
+    )
+
+    assert resposta.status_code == 404
+    assert resposta.json["error"] == "Categoria não encontrada"
+
+
+def test_impedir_edicao_com_categoria_incompativel(client):
+    category_id = criar_categoria(client)
+    criacao = criar_transacao(client, category_id)
+    transaction_id = criacao.json["id"]
+
+    income_category = client.post(
+        "/transactions/categories",
+        json={"name": "Salário", "type": "income"}
+    )
+
+    resposta = client.put(
+        f"/transactions/{transaction_id}",
+        json={"category_id": income_category.json["id"]}
+    )
+
+    assert resposta.status_code == 400
+    assert resposta.json["error"] == (
+        "A categoria não corresponde ao tipo da transação"
+    )

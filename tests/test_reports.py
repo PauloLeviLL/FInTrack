@@ -156,3 +156,38 @@ def test_despesas_por_categoria_filtradas_por_mes(client):
     assert len(despesas) == 1
     assert despesas[0]["category"] == "Mercado"
     assert despesas[0]["total"] == "100.00"
+
+
+def test_listar_transacoes_com_tipo_invalido(client):
+    resposta = client.get("/transactions/?type=transfer")
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_listar_transacoes_com_id_categoria_invalido(client):
+    resposta = client.get("/transactions/?category_id=abc")
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_listar_transacoes_com_categoria_inexistente(client):
+    resposta = client.get("/transactions/?category_id=999")
+
+    assert resposta.status_code == 404
+    assert "error" in resposta.json
+
+
+def test_listar_transacoes_com_mes_invalido(client):
+    resposta = client.get("/transactions/?month=13")
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
+
+
+def test_listar_transacoes_com_ano_invalido(client):
+    resposta = client.get("/transactions/?year=1800")
+
+    assert resposta.status_code == 400
+    assert "error" in resposta.json
