@@ -1,96 +1,80 @@
 /**
  * FinTrack — Dashboard & Ledger Controller
- * -----------------------------------------
- * Estado inicial populado para demonstração imediata da UI.
- * Para integrar ao Flask + SQLite, substitua `categories` e `transactions`
- * pelos dados renderizados pelo Jinja2 ou via chamadas `fetch('/api/...')`.
  */
 
 let categories = [];
 let transactions = [];
-
 let activeTypeFilter = 'all';
-let selectedSwatchColor = '#635BFF';
 let cashflowChartInstance = null;
 let categoryChartInstance = null;
-let lastDeletedTx = null;
 
 const fmtBRL = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-
-const generateHash = (id) => {
-  const hex = Math.floor(Math.random() * 0xFFFF).toString(16).toUpperCase().padStart(4, '0');
-  return `FT:${String(id).padStart(4, '0')}:${hex}`;
-};
-
 const API_URL = '/transactions';
 
 async function apiRequest(endpoint, options = {}) {
-    const response = await fetch(`${API_URL}${endpoint}`, {
-        ...options,
-        headers: {
-            'Content-Type': 'application/json',
-            ...options.headers
-        }
-    });
-
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok) {
-        throw new Error(data.error || 'Erro ao comunicar com o servidor.');
+  const response = await fetch(`${API_URL}${endpoint}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers
     }
+  });
 
-    return data;
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || 'Erro ao comunicar com o servidor.');
+  }
+  return data;
 }
 
 const categoryColors = [
-    '#635BFF',
-    '#38BDF8',
-    '#FBBF24',
-    '#A78BFA',
-    '#2DD4BF',
-    '#F87171',
-    '#34D399'
+  '#635BFF',
+  '#38BDF8',
+  '#FBBF24',
+  '#A78BFA',
+  '#2DD4BF',
+  '#F87171',
+  '#34D399'
 ];
 
 function normalizeCategory(category, index) {
-    return {
-        id: Number(category.id),
-        name: category.name,
-        type: category.type,
-        color: categoryColors[index % categoryColors.length]
-    };
+  return {
+    id: Number(category.id),
+    name: category.name,
+    type: category.type,
+    color: categoryColors[index % categoryColors.length]
+  };
 }
 
 function normalizeTransaction(transaction) {
-    return {
-        id: Number(transaction.id),
-        hash: `FT:${String(transaction.id).padStart(4, '0')}:DB`,
-        desc: transaction.title,
-        categoryId: Number(transaction.category_id),
-        date: transaction.date,
-        type: transaction.type,
-        amount: Number(transaction.amount),
-        description: transaction.description || ''
-    };
+  return {
+    id: Number(transaction.id),
+    hash: `FT:${String(transaction.id).padStart(4, '0')}:DB`,
+    desc: transaction.title,
+    categoryId: Number(transaction.category_id),
+    date: transaction.date,
+    type: transaction.type,
+    amount: Number(transaction.amount),
+    description: transaction.description || ''
+  };
 }
 
 async function loadData() {
-    try {
-        const [transactionsData, categoriesData] = await Promise.all([
-            apiRequest('/'),
-            apiRequest('/categories')
-        ]);
+  try {
+    const [transactionsData, categoriesData] = await Promise.all([
+      apiRequest('/'),
+      apiRequest('/categories')
+    ]);
 
-        transactions = transactionsData.transactions.map(normalizeTransaction);
-        categories = categoriesData.categories.map(normalizeCategory);
+    transactions = transactionsData.transactions.map(normalizeTransaction);
+    categories = categoriesData.categories.map(normalizeCategory);
 
-        refreshApp();
-        await updateMonthlySummary();
-
-    } catch (error) {
-        console.error('Erro ao carregar dados:', error);
-        showToast(error.message);
-    }
+    refreshApp();
+    await updateMonthlySummary();
+  } catch (error) {
+    console.error('Erro ao carregar dados:', error);
+    showToast(error.message);
+  }
 }
 
 function getFilteredTransactions() {
@@ -110,612 +94,454 @@ function getFilteredTransactions() {
 }
 
 function populateCategorySelects() {
-    const filterSel = document.getElementById('filter-category');
+  const filterSel = document.getElementById('filter-category');
+  const currentFilter = filterSel.value;
 
-    const currentFilter = filterSel.value;
+  filterSel.replaceChildren();
 
-    filterSel.replaceChildren();
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = 'Todas categorias';
+  filterSel.appendChild(allOption);
 
-    const allOption = document.createElement('option');
-    allOption.value = 'all';
-    allOption.textContent = 'Todas categorias';
-    filterSel.appendChild(allOption);
+  categories.forEach(category => {
+    const option = document.createElement('option');
+    option.value = category.id;
+    option.textContent = category.name;
+    filterSel.appendChild(option);
+  });
 
-    categories.forEach(category => {
-        const option = document.createElement('option');
-
-        option.value = category.id;
-        option.textContent = category.name;
-
-        filterSel.appendChild(option);
-    });
-
-    filterSel.value = currentFilter || 'all';
-
-    updateTransactionCategorySelect();
+  filterSel.value = currentFilter || 'all';
+  updateTransactionCategorySelect();
 }
-
 
 function populateMonthSelect() {
-    const monthSelect = document.getElementById('filter-month');
+  const monthSelect = document.getElementById('filter-month');
+  const currentFilter = monthSelect.value;
 
-    const currentFilter = monthSelect.value;
+  monthSelect.replaceChildren();
 
-    // Mantém a opção de visualizar todos os meses
-    monthSelect.replaceChildren();
+  const allOption = document.createElement('option');
+  allOption.value = 'all';
+  allOption.textContent = 'Todos os meses';
+  monthSelect.appendChild(allOption);
 
-    const allOption = document.createElement('option');
-    allOption.value = 'all';
-    allOption.textContent = 'Todos os meses';
-    monthSelect.appendChild(allOption);
+  const months = [...new Set(transactions.map(t => t.date.slice(0, 7)))].sort().reverse();
 
-    // Descobre os meses que possuem transações
-    const months = [...new Set(
-        transactions.map(t => t.date.slice(0, 7))
-    )].sort().reverse();
+  months.forEach(month => {
+    const [year, monthNumber] = month.split('-').map(Number);
+    const date = new Date(year, monthNumber - 1);
 
-    // Cria uma opção para cada mês encontrado
-    months.forEach(month => {
-        const [year, monthNumber] = month.split('-').map(Number);
-
-        const date = new Date(year, monthNumber - 1);
-
-        const option = document.createElement('option');
-        option.value = month;
-
-        option.textContent = date.toLocaleDateString('pt-BR', {
-            month: 'long',
-            year: 'numeric'
-        });
-
-        monthSelect.appendChild(option);
+    const option = document.createElement('option');
+    option.value = month;
+    option.textContent = date.toLocaleDateString('pt-BR', {
+      month: 'long',
+      year: 'numeric'
     });
+    monthSelect.appendChild(option);
+  });
 
-    // Mantém o mês selecionado, se ainda existir
-    if (months.includes(currentFilter)) {
-        monthSelect.value = currentFilter;
-    } else {
-        monthSelect.value = 'all';
-    }
+  if (months.includes(currentFilter)) {
+    monthSelect.value = currentFilter;
+  } else {
+    monthSelect.value = 'all';
+  }
 }
-
 
 function updateTransactionCategorySelect(selectedCategoryId = null) {
-    const modalSel = document.getElementById('tx-category');
-    const transactionType = document.getElementById('tx-type').value;
+  const modalSel = document.getElementById('tx-category');
+  const transactionType = document.getElementById('tx-type').value;
 
-    const compatibleCategories = categories.filter(category =>
-        category.type === transactionType
-    );
+  const compatibleCategories = categories.filter(category =>
+    category.type === transactionType || category.type === 'both'
+  );
 
-    modalSel.replaceChildren();
+  modalSel.replaceChildren();
 
-    compatibleCategories.forEach(category => {
-        const option = document.createElement('option');
+  compatibleCategories.forEach(category => {
+    const option = document.createElement('option');
+    option.value = category.id;
+    option.textContent = category.name;
+    modalSel.appendChild(option);
+  });
 
-        option.value = category.id;
-        option.textContent = category.name;
-
-        modalSel.appendChild(option);
-    });
-
-    if (selectedCategoryId !== null) {
-        modalSel.value = String(selectedCategoryId);
-    }
+  if (selectedCategoryId !== null) {
+    modalSel.value = String(selectedCategoryId);
+  }
 }
 
+async function updateMonthlySummary() {
+  const selectedMonth = document.getElementById('filter-month').value;
+  const isAllMonths = selectedMonth === 'all';
 
-    async function updateMonthlySummary() {
-        const selectedMonth = document.getElementById('filter-month').value;
+  let period = null;
+  let year = null;
+  let month = null;
 
-        // Define se o resumo será geral ou mensal.
-    const isAllMonths = selectedMonth === 'all';
+  if (!isAllMonths) {
+    [year, month] = selectedMonth.split('-');
+    period = selectedMonth;
+  }
 
-    let period = null;
-    let year = null;
-    let month = null;
+  try {
+    const summary = isAllMonths
+      ? await apiRequest('/summary')
+      : await apiRequest(`/monthly-summary?month=${month}&year=${year}`);
 
-    if (!isAllMonths) {
-        [year, month] = selectedMonth.split('-');
-        period = selectedMonth;
-    }
+    const totalIncome = Number(summary.total_income);
+    const totalExpense = Number(summary.total_expense);
+    const balance = Number(summary.balance);
+    const savingsRate = totalIncome > 0 ? (balance / totalIncome) * 100 : 0;
 
-    try {
-        const summary = isAllMonths
-        ? await apiRequest('/summary')
-        : await apiRequest(
-            `/monthly-summary?month=${month}&year=${year}`
-        );
+    const monthlyTransactions = isAllMonths
+      ? transactions
+      : transactions.filter(tx => tx.date.startsWith(period));
 
-        const totalIncome = Number(summary.total_income);
-        const totalExpense = Number(summary.total_expense);
-        const balance = Number(summary.balance);
+    const incomeCount = monthlyTransactions.filter(tx => tx.type === 'income').length;
+    const expenseCount = monthlyTransactions.filter(tx => tx.type === 'expense').length;
 
-        // Calcula a taxa de retenção
-        const savingsRate = totalIncome > 0
-            ? (balance / totalIncome) * 100
-            : 0;
+    document.getElementById('kpi-balance').textContent = fmtBRL(balance);
+    document.getElementById('kpi-balance-sub').textContent = `${monthlyTransactions.length} lançamentos no mês`;
+    document.getElementById('kpi-income').textContent = fmtBRL(totalIncome);
+    document.getElementById('kpi-income-count').textContent = `${incomeCount} entradas`;
+    document.getElementById('kpi-expense').textContent = fmtBRL(totalExpense);
+    document.getElementById('kpi-expense-count').textContent = `${expenseCount} saídas`;
+    document.getElementById('kpi-savings').textContent = `${savingsRate.toFixed(1)}%`;
 
-        // Conta os lançamentos do mês, sem interferência
-        // dos filtros de categoria, pesquisa ou tipo.
-        const monthlyTransactions = isAllMonths
-        ? transactions
-        : transactions.filter(tx => tx.date.startsWith(period));
-
-        const incomeCount = monthlyTransactions.filter(
-            tx => tx.type === 'income'
-        ).length;
-
-        const expenseCount = monthlyTransactions.filter(
-            tx => tx.type === 'expense'
-        ).length;
-
-        document.getElementById('kpi-balance').textContent =
-            fmtBRL(balance);
-
-        document.getElementById('kpi-balance-sub').textContent =
-            `${monthlyTransactions.length} lançamentos no mês`;
-
-        document.getElementById('kpi-income').textContent =
-            fmtBRL(totalIncome);
-
-        document.getElementById('kpi-income-count').textContent =
-            `${incomeCount} entradas`;
-
-        document.getElementById('kpi-expense').textContent =
-            fmtBRL(totalExpense);
-
-        document.getElementById('kpi-expense-count').textContent =
-            `${expenseCount} saídas`;
-
-        document.getElementById('kpi-savings').textContent =
-            `${savingsRate.toFixed(1)}%`;
-
-        // Exibe a comparação mensal somente quando existe um mês específico.
     const badge = document.getElementById('kpi-balance-badge');
-
     if (isAllMonths) {
-        badge.textContent = 'GERAL';
-        badge.className = 'kpi-badge neutral';
-    } else if (summary.balance_change === null) {
-        badge.textContent = 'SEM BASE';
-        badge.className = 'kpi-badge neutral';
+      badge.textContent = 'GERAL';
+      badge.className = 'kpi-badge neutral';
+    } else if (summary.balance_change === null || summary.balance_change === undefined) {
+      badge.textContent = 'SEM BASE';
+      badge.className = 'kpi-badge neutral';
     } else {
-        const change = Number(summary.balance_change);
-
-        badge.textContent =
-            `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
-
-        badge.className = change > 0
-            ? 'kpi-badge up'
-            : change < 0
-                ? 'kpi-badge down'
-                : 'kpi-badge neutral';
+      const change = Number(summary.balance_change);
+      badge.textContent = `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+      badge.className = change > 0 ? 'kpi-badge up' : change < 0 ? 'kpi-badge down' : 'kpi-badge neutral';
     }
-
-    } catch (error) {
-        console.error('Erro ao carregar resumo mensal:', error);
-        showToast(error.message);
-    }
+  } catch (error) {
+    console.error('Erro ao carregar resumo mensal:', error);
+    showToast(error.message);
+  }
 }
-
 
 function renderLedger(list) {
-    const createRows = () => {
-        if (!list.length) {
-            const row = document.createElement('tr');
-            const cell = document.createElement('td');
+  const buildRows = () => {
+    if (!list.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 7;
+      cell.className = 'empty-state';
+      cell.textContent = 'Nenhum lançamento encontrado para os filtros aplicados.';
+      row.appendChild(cell);
+      return [row];
+    }
 
-            cell.colSpan = 7;
-            cell.className = 'empty-state';
-            cell.textContent = 'Nenhum lançamento encontrado para os filtros aplicados.';
+    return list.map(tx => {
+      const cat = categories.find(c => c.id === tx.categoryId) || { name: 'Geral', color: '#8A94A6' };
+      const sign = tx.type === 'income' ? '+' : '-';
 
-            row.appendChild(cell);
-            return [row];
-        }
+      const row = document.createElement('tr');
 
-        return list.map(tx => {
-            const cat = categories.find(c => c.id === tx.categoryId) ||
-                { name: 'Geral', color: '#8A94A6' };
+      const hashCell = document.createElement('td');
+      hashCell.className = 'tx-hash';
+      hashCell.textContent = tx.hash;
 
-            const sign = tx.type === 'income' ? '+' : '-';
+      const descCell = document.createElement('td');
+      descCell.className = 'tx-desc';
+      descCell.textContent = tx.desc;
 
-            const row = document.createElement('tr');
+      const categoryCell = document.createElement('td');
+      const badge = document.createElement('span');
+      badge.className = 'cat-badge';
+      const dot = document.createElement('span');
+      dot.className = 'cat-dot';
+      dot.style.backgroundColor = cat.color;
+      badge.append(dot, document.createTextNode(cat.name));
+      categoryCell.appendChild(badge);
 
-            const hashCell = document.createElement('td');
-            hashCell.className = 'tx-hash';
-            hashCell.textContent = tx.hash;
+      const dateCell = document.createElement('td');
+      dateCell.className = 'tx-date';
+      dateCell.textContent = tx.date;
 
-            const descCell = document.createElement('td');
-            descCell.className = 'tx-desc';
-            descCell.textContent = tx.desc;
+      const typeCell = document.createElement('td');
+      const status = document.createElement('span');
+      status.className = `status-tag ${tx.type}`;
+      status.textContent = tx.type === 'income' ? 'RECEITA' : 'DESPESA';
+      typeCell.appendChild(status);
 
-            const categoryCell = document.createElement('td');
+      const amountCell = document.createElement('td');
+      amountCell.className = `tx-amount ${tx.type}`;
+      amountCell.textContent = `${sign} ${fmtBRL(tx.amount)}`;
 
-            const badge = document.createElement('span');
-            badge.className = 'cat-badge';
+      const actionsCell = document.createElement('td');
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
 
-            const dot = document.createElement('span');
-            dot.className = 'cat-dot';
-            dot.style.backgroundColor = cat.color;
+      const editButton = document.createElement('button');
+      editButton.className = 'icon-btn';
+      editButton.title = 'Editar lançamento';
+      editButton.type = 'button';
+      editButton.addEventListener('click', () => window.openEditModal(tx.id));
+      editButton.innerHTML = `
+        <svg viewBox="0 0 24 24">
+          <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+          <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+        </svg>
+      `;
 
-            badge.append(dot, document.createTextNode(cat.name));
-            categoryCell.appendChild(badge);
+      const deleteButton = document.createElement('button');
+      deleteButton.className = 'icon-btn danger';
+      deleteButton.title = 'Excluir lançamento';
+      deleteButton.type = 'button';
+      deleteButton.addEventListener('click', () => window.deleteTransaction(tx.id));
+      deleteButton.innerHTML = `
+        <svg viewBox="0 0 24 24">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        </svg>
+      `;
 
-            const dateCell = document.createElement('td');
-            dateCell.className = 'tx-date';
-            dateCell.textContent = tx.date;
+      actions.append(editButton, deleteButton);
+      actionsCell.appendChild(actions);
 
-            const typeCell = document.createElement('td');
+      row.append(hashCell, descCell, categoryCell, dateCell, typeCell, amountCell, actionsCell);
+      return row;
+    });
+  };
 
-            const status = document.createElement('span');
-            status.className = `status-tag ${tx.type}`;
-            status.textContent = tx.type === 'income' ? 'RECEITA' : 'DESPESA';
-
-            typeCell.appendChild(status);
-
-            const amountCell = document.createElement('td');
-            amountCell.className = `tx-amount ${tx.type}`;
-            amountCell.textContent = `${sign} ${fmtBRL(tx.amount)}`;
-
-            const actionsCell = document.createElement('td');
-
-            const actions = document.createElement('div');
-            actions.className = 'row-actions';
-
-            const editButton = document.createElement('button');
-            editButton.className = 'icon-btn';
-            editButton.title = 'Editar lançamento';
-            editButton.type = 'button';
-            editButton.addEventListener('click', () => {
-                window.openEditModal(tx.id);
-            });
-
-            editButton.innerHTML = `
-                <svg viewBox="0 0 24 24">
-                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
-                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
-                </svg>
-            `;
-
-            const deleteButton = document.createElement('button');
-            deleteButton.className = 'icon-btn danger';
-            deleteButton.title = 'Excluir lançamento';
-            deleteButton.type = 'button';
-            deleteButton.addEventListener('click', () => {
-                window.deleteTransaction(tx.id);
-            });
-
-            deleteButton.innerHTML = `
-                <svg viewBox="0 0 24 24">
-                    <polyline points="3 6 5 6 21 6"/>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-                </svg>
-            `;
-
-            actions.append(editButton, deleteButton);
-            actionsCell.appendChild(actions);
-
-            row.append(
-                hashCell,
-                descCell,
-                categoryCell,
-                dateCell,
-                typeCell,
-                amountCell,
-                actionsCell
-            );
-
-            return row;
-        });
-    };
-
-    const rows = createRows();
-
-    document.getElementById('ledger-tbody').replaceChildren(
-        ...rows.map(row => row.cloneNode(true))
-    );
-
-    document.getElementById('ledger-full-tbody').replaceChildren(
-        ...rows
-    );
-
-    document.getElementById('ledger-count').textContent =
-        `${list.length} registros`;
-
-    document.getElementById('ledger-full-count').textContent =
-        `${list.length} registros`;
+  document.getElementById('ledger-tbody').replaceChildren(...buildRows());
+  document.getElementById('ledger-full-tbody').replaceChildren(...buildRows());
+  document.getElementById('ledger-count').textContent = `${list.length} registros`;
+  document.getElementById('ledger-full-count').textContent = `${list.length} registros`;
 }
-
 
 function updateCharts() {
-    // Obtém o mês selecionado no filtro
-    const selectedMonth = document.getElementById('filter-month').value;
+  const selectedMonth = document.getElementById('filter-month').value;
+  let monthlyTransactions = transactions;
+  let daysInMonth = 31;
 
-    let monthlyTransactions = transactions;
-    let daysInMonth = 31;
+  if (selectedMonth !== 'all') {
+    const [year, month] = selectedMonth.split('-').map(Number);
+    daysInMonth = new Date(year, month, 0).getDate();
+    monthlyTransactions = transactions.filter(t => t.date.startsWith(selectedMonth));
+  }
 
-    // Se um mês específico estiver selecionado
-    if (selectedMonth !== 'all') {
-        const [year, month] = selectedMonth.split('-').map(Number);
+  const days = Array.from({ length: daysInMonth }, (_, index) => String(index + 1).padStart(2, '0'));
 
-        // Descobre quantos dias existem no mês
-        daysInMonth = new Date(year, month, 0).getDate();
-
-        // Mantém somente as transações daquele mês
-        monthlyTransactions = transactions.filter(t =>
-            t.date.startsWith(selectedMonth)
-        );
-    }
-
-    // Cria os dias do gráfico
-    const days = Array.from(
-        { length: daysInMonth },
-        (_, index) => String(index + 1).padStart(2, '0')
-    );
-
-    // Agrupa receitas por dia
-    const incomeSeries = days.map(day => {
-        return monthlyTransactions
-            .filter(t =>
-                t.type === 'income' &&
-                t.date.slice(8, 10) === day
-            )
-            .reduce((sum, t) => sum + t.amount, 0);
-    });
-
-    // Agrupa despesas por dia
-    const expenseSeries = days.map(day => {
-        return monthlyTransactions
-            .filter(t =>
-                t.type === 'expense' &&
-                t.date.slice(8, 10) === day
-            )
-            .reduce((sum, t) => sum + t.amount, 0);
-    });
-
-    // Atualiza o gráfico de fluxo de caixa
-    if (cashflowChartInstance) cashflowChartInstance.destroy();
-
-    const ctxLine = document.getElementById('cashflowChart').getContext('2d');
-
-    cashflowChartInstance = new Chart(ctxLine, {
-        type: 'line',
-        data: {
-            labels: days.map(day => `Dia ${day}`),
-            datasets: [
-                {
-                    label: 'Receitas',
-                    data: incomeSeries,
-                    borderColor: '#635BFF',
-                    backgroundColor: 'rgba(99, 91, 255, 0.12)',
-                    borderWidth: 2,
-                    pointRadius: 2,
-                    pointBackgroundColor: '#635BFF',
-                    tension: 0.35,
-                    fill: true
-                },
-                {
-                    label: 'Despesas',
-                    data: expenseSeries,
-                    borderColor: '#F87171',
-                    backgroundColor: 'rgba(248, 113, 113, 0.06)',
-                    borderWidth: 1.75,
-                    pointRadius: 2,
-                    pointBackgroundColor: '#F87171',
-                    tension: 0.35,
-                    fill: true
-                }
-            ]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false }
-            },
-            scales: {
-                x: {
-                    grid: { color: '#161B26' },
-                    ticks: {
-                        color: '#525B6E',
-                        font: { family: 'JetBrains Mono', size: 10 },
-                        autoSkip: true,
-                        maxTicksLimit: 10
-                    }
-                },
-                y: {
-                    beginAtZero: true,
-                    grid: { color: '#161B26' },
-                    ticks: {
-                        color: '#525B6E',
-                        font: { family: 'JetBrains Mono', size: 10 },
-                        callback: v => 'R$ ' + v
-                    }
-                }
-            }
-        }
-    });
-
-    // Agrupa despesas por categoria
-    const expenseTotals = {};
-
+  const incomeSeries = days.map(day =>
     monthlyTransactions
-        .filter(t => t.type === 'expense')
-        .forEach(t => {
-            expenseTotals[t.categoryId] =
-                (expenseTotals[t.categoryId] || 0) + t.amount;
-        });
+      .filter(t => t.type === 'income' && t.date.slice(8, 10) === day)
+      .reduce((sum, t) => sum + t.amount, 0)
+  );
 
-    const entries = Object.entries(expenseTotals)
-        .map(([catId, total]) => {
-            const cat = categories.find(c => c.id === Number(catId)) ||
-                { name: 'Outros', color: '#8A94A6' };
+  const expenseSeries = days.map(day =>
+    monthlyTransactions
+      .filter(t => t.type === 'expense' && t.date.slice(8, 10) === day)
+      .reduce((sum, t) => sum + t.amount, 0)
+  );
 
-            return {
-                name: cat.name,
-                color: cat.color,
-                total
-            };
-        })
-        .sort((a, b) => b.total - a.total);
+  if (cashflowChartInstance) cashflowChartInstance.destroy();
+  const ctxLine = document.getElementById('cashflowChart').getContext('2d');
 
-    // Atualiza o gráfico de categorias
-    if (categoryChartInstance) categoryChartInstance.destroy();
-
-    const ctxDonut = document.getElementById('categoryChart').getContext('2d');
-
-    categoryChartInstance = new Chart(ctxDonut, {
-        type: 'doughnut',
-        data: {
-            labels: entries.length
-                ? entries.map(e => e.name)
-                : ['Sem despesas'],
-            datasets: [{
-                data: entries.length
-                    ? entries.map(e => e.total)
-                    : [1],
-                backgroundColor: entries.length
-                    ? entries.map(e => e.color)
-                    : ['#161B26'],
-                borderColor: '#040507',
-                borderWidth: 3
-            }]
+  cashflowChartInstance = new Chart(ctxLine, {
+    type: 'line',
+    data: {
+      labels: days.map(day => `Dia ${day}`),
+      datasets: [
+        {
+          label: 'Receitas',
+          data: incomeSeries,
+          borderColor: '#635BFF',
+          backgroundColor: 'rgba(99, 91, 255, 0.12)',
+          borderWidth: 2,
+          pointRadius: 2,
+          pointBackgroundColor: '#635BFF',
+          tension: 0.35,
+          fill: true
         },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            cutout: '72%',
-            plugins: {
-                legend: { display: false }
-            }
+        {
+          label: 'Despesas',
+          data: expenseSeries,
+          borderColor: '#F87171',
+          backgroundColor: 'rgba(248, 113, 113, 0.06)',
+          borderWidth: 1.75,
+          pointRadius: 2,
+          pointBackgroundColor: '#F87171',
+          tension: 0.35,
+          fill: true
         }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        x: {
+          grid: { color: '#161B26' },
+          ticks: {
+            color: '#525B6E',
+            font: { family: 'JetBrains Mono', size: 10 },
+            autoSkip: true,
+            maxTicksLimit: 10
+          }
+        },
+        y: {
+          beginAtZero: true,
+          grid: { color: '#161B26' },
+          ticks: {
+            color: '#525B6E',
+            font: { family: 'JetBrains Mono', size: 10 },
+            callback: v => 'R$ ' + v
+          }
+        }
+      }
+    }
+  });
+
+  const expenseTotals = {};
+  monthlyTransactions
+    .filter(t => t.type === 'expense')
+    .forEach(t => {
+      expenseTotals[t.categoryId] = (expenseTotals[t.categoryId] || 0) + t.amount;
     });
 
-    // Atualiza a lista de despesas por categoria
-    const breakdownEl = document.getElementById('category-breakdown');
-    breakdownEl.replaceChildren();
+  const entries = Object.entries(expenseTotals)
+    .map(([catId, total]) => {
+      const cat = categories.find(c => c.id === Number(catId)) || { name: 'Outros', color: '#8A94A6' };
+      return { name: cat.name, color: cat.color, total };
+    })
+    .sort((a, b) => b.total - a.total);
 
-    if (entries.length) {
-        entries.slice(0, 4).forEach(entry => {
-            const row = document.createElement('div');
-            row.className = 'breakdown-row';
+  if (categoryChartInstance) categoryChartInstance.destroy();
+  const ctxDonut = document.getElementById('categoryChart').getContext('2d');
 
-            const left = document.createElement('div');
-            left.className = 'breakdown-left';
-
-            const dot = document.createElement('span');
-            dot.className = 'breakdown-dot';
-            dot.style.backgroundColor = entry.color;
-
-            const name = document.createElement('span');
-            name.textContent = entry.name;
-
-            const value = document.createElement('span');
-            value.className = 'breakdown-val';
-            value.textContent = fmtBRL(entry.total);
-
-            left.append(dot, name);
-            row.append(left, value);
-
-            breakdownEl.appendChild(row);
-        });
-    } else {
-        const empty = document.createElement('div');
-        empty.className = 'panel-subtitle';
-        empty.textContent = 'Nenhuma despesa no período selecionado.';
-
-        breakdownEl.appendChild(empty);
+  categoryChartInstance = new Chart(ctxDonut, {
+    type: 'doughnut',
+    data: {
+      labels: entries.length ? entries.map(e => e.name) : ['Sem despesas'],
+      datasets: [{
+        data: entries.length ? entries.map(e => e.total) : [1],
+        backgroundColor: entries.length ? entries.map(e => e.color) : ['#161B26'],
+        borderColor: '#040507',
+        borderWidth: 3
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      cutout: '72%',
+      plugins: { legend: { display: false } }
     }
+  });
+
+  const breakdownEl = document.getElementById('category-breakdown');
+  breakdownEl.replaceChildren();
+
+  if (entries.length) {
+    entries.slice(0, 4).forEach(entry => {
+      const row = document.createElement('div');
+      row.className = 'breakdown-row';
+
+      const left = document.createElement('div');
+      left.className = 'breakdown-left';
+
+      const dot = document.createElement('span');
+      dot.className = 'breakdown-dot';
+      dot.style.backgroundColor = entry.color;
+
+      const name = document.createElement('span');
+      name.textContent = entry.name;
+
+      const value = document.createElement('span');
+      value.className = 'breakdown-val';
+      value.textContent = fmtBRL(entry.total);
+
+      left.append(dot, name);
+      row.append(left, value);
+      breakdownEl.appendChild(row);
+    });
+  } else {
+    const empty = document.createElement('div');
+    empty.className = 'panel-subtitle';
+    empty.textContent = 'Nenhuma despesa no período selecionado.';
+    breakdownEl.appendChild(empty);
+  }
 }
 
-
 function renderCategoriesView() {
-    document.getElementById('cat-total-pill').textContent =
-        `${categories.length} ativas`;
+  document.getElementById('cat-total-pill').textContent = `${categories.length} ativas`;
+  const grid = document.getElementById('categories-grid');
+  grid.replaceChildren();
 
-    const grid = document.getElementById('categories-grid');
-    grid.replaceChildren();
+  categories.forEach(cat => {
+    const card = document.createElement('div');
+    card.className = 'cat-card';
 
-    categories.forEach(cat => {
-        const card = document.createElement('div');
-        card.className = 'cat-card';
+    const info = document.createElement('div');
+    info.className = 'cat-card-info';
 
-        const info = document.createElement('div');
-        info.className = 'cat-card-info';
+    const dot = document.createElement('span');
+    dot.className = 'cat-dot';
+    dot.style.backgroundColor = cat.color;
+    dot.style.width = '10px';
+    dot.style.height = '10px';
 
-        const dot = document.createElement('span');
-        dot.className = 'cat-dot';
-        dot.style.backgroundColor = cat.color;
-        dot.style.width = '10px';
-        dot.style.height = '10px';
+    const details = document.createElement('div');
 
-        const details = document.createElement('div');
+    const name = document.createElement('div');
+    name.style.fontWeight = '500';
+    name.style.fontSize = '13px';
+    name.textContent = cat.name;
 
-        const name = document.createElement('div');
-        name.style.fontWeight = '500';
-        name.style.fontSize = '13px';
-        name.textContent = cat.name;
+    const meta = document.createElement('div');
+    meta.className = 'cat-card-meta';
+    meta.textContent = cat.type === 'income' ? 'Receita' : cat.type === 'expense' ? 'Despesa' : 'Ambos';
 
-        const meta = document.createElement('div');
-        meta.className = 'cat-card-meta';
-        meta.textContent =
-            cat.type === 'income' ? 'Receita' :
-            cat.type === 'expense' ? 'Despesa' : 'Ambos';
+    details.append(name, meta);
+    info.append(dot, details);
 
-        details.append(name, meta);
-        info.append(dot, details);
+    const button = document.createElement('button');
+    button.className = 'icon-btn danger';
+    button.title = 'Remover categoria';
+    button.type = 'button';
+    button.addEventListener('click', () => window.deleteCategory(cat.id));
+    button.innerHTML = `
+      <svg viewBox="0 0 24 24">
+        <line x1="18" y1="6" x2="6" y2="18"/>
+        <line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    `;
 
-        const button = document.createElement('button');
-        button.className = 'icon-btn danger';
-        button.title = 'Remover categoria';
-        button.type = 'button';
-
-        button.addEventListener('click', () => {
-            window.deleteCategory(cat.id);
-        });
-
-        button.innerHTML = `
-            <svg viewBox="0 0 24 24">
-                <line x1="18" y1="6" x2="6" y2="18"/>
-                <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-        `;
-
-        card.append(info, button);
-        grid.appendChild(card);
-    });
+    card.append(info, button);
+    grid.appendChild(card);
+  });
 }
 
 function refreshApp() {
-    populateCategorySelects();
-    populateMonthSelect();
+  populateCategorySelects();
+  populateMonthSelect();
 
-    const filtered = getFilteredTransactions();
-
-    renderLedger(filtered);
-    updateCharts(filtered);
-    renderCategoriesView();
+  const filtered = getFilteredTransactions();
+  renderLedger(filtered);
+  updateCharts();
+  renderCategoriesView();
 }
 
-// =========================================================
-// MODAL & CRUD ACTIONS
-// =========================================================
 const modal = document.getElementById('tx-modal');
 
 function setModalType(type, selectedCategoryId = null) {
-    document.getElementById('tx-type').value = type;
+  document.getElementById('tx-type').value = type;
 
-    const optExp = document.getElementById('opt-expense');
-    const optInc = document.getElementById('opt-income');
+  const optExp = document.getElementById('opt-expense');
+  const optInc = document.getElementById('opt-income');
 
-    optExp.className = 'type-option' +
-        (type === 'expense' ? ' active-expense' : '');
+  optExp.className = 'type-option' + (type === 'expense' ? ' active-expense' : '');
+  optInc.className = 'type-option' + (type === 'income' ? ' active-income' : '');
 
-    optInc.className = 'type-option' +
-        (type === 'income' ? ' active-income' : '');
-
-    updateTransactionCategorySelect(selectedCategoryId);
+  updateTransactionCategorySelect(selectedCategoryId);
 }
 
 document.getElementById('opt-expense').addEventListener('click', () => setModalType('expense'));
@@ -732,18 +558,17 @@ document.getElementById('btn-open-modal').addEventListener('click', () => {
 });
 
 window.openEditModal = function(id) {
-    const tx = transactions.find(t => t.id === id);
+  const tx = transactions.find(t => t.id === id);
+  if (!tx) return;
 
-    if (!tx) return;
+  document.getElementById('modal-title').textContent = `Editar ${tx.hash}`;
+  document.getElementById('tx-id').value = tx.id;
+  document.getElementById('tx-desc').value = tx.desc;
+  document.getElementById('tx-amount').value = tx.amount;
+  document.getElementById('tx-date').value = tx.date;
+  setModalType(tx.type, tx.categoryId);
 
-    document.getElementById('modal-title').textContent = `Editar ${tx.hash}`;
-    document.getElementById('tx-id').value = tx.id;
-    document.getElementById('tx-desc').value = tx.desc;
-    document.getElementById('tx-amount').value = tx.amount;
-    document.getElementById('tx-date').value = tx.date;
-    setModalType(tx.type, tx.categoryId);
-
-    modal.classList.add('open');
+  modal.classList.add('open');
 };
 
 const closeModal = () => modal.classList.remove('open');
@@ -751,136 +576,103 @@ document.getElementById('btn-close-modal').addEventListener('click', closeModal)
 document.getElementById('btn-cancel-modal').addEventListener('click', closeModal);
 
 document.getElementById('tx-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    const idVal = document.getElementById('tx-id').value;
+  const idVal = document.getElementById('tx-id').value;
+  const payload = {
+    title: document.getElementById('tx-desc').value.trim(),
+    amount: parseFloat(document.getElementById('tx-amount').value),
+    date: document.getElementById('tx-date').value,
+    category_id: Number(document.getElementById('tx-category').value),
+    type: document.getElementById('tx-type').value
+  };
 
-    const payload = {
-        title: document.getElementById('tx-desc').value.trim(),
-        amount: parseFloat(document.getElementById('tx-amount').value),
-        date: document.getElementById('tx-date').value,
-        category_id: Number(document.getElementById('tx-category').value),
-        type: document.getElementById('tx-type').value
-    };
-
-    try {
-        if (idVal) {
-            await apiRequest(`/${idVal}`, {
-                method: 'PUT',
-                body: JSON.stringify(payload)
-            });
-
-            showToast('Lançamento atualizado com sucesso.');
-
-        } else {
-            await apiRequest('/', {
-                method: 'POST',
-                body: JSON.stringify(payload)
-            });
-
-            showToast('Novo lançamento registrado com sucesso.');
-        }
-
-        closeModal();
-
-        await loadData();
-
-    } catch (error) {
-        console.error(error);
-        showToast(error.message);
+  try {
+    if (idVal) {
+      await apiRequest(`/${idVal}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload)
+      });
+      showToast('Lançamento atualizado com sucesso.');
+    } else {
+      await apiRequest('/', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      showToast('Novo lançamento registrado com sucesso.');
     }
+
+    closeModal();
+    await loadData();
+  } catch (error) {
+    console.error(error);
+    showToast(error.message);
+  }
 });
 
 window.deleteTransaction = async function(id) {
-    const confirmed = confirm('Deseja realmente excluir este lançamento?');
+  const confirmed = confirm('Deseja realmente excluir este lançamento?');
+  if (!confirmed) return;
 
-    if (!confirmed) return;
-
-    try {
-        await apiRequest(`/${id}`, {
-            method: 'DELETE'
-        });
-
-        showToast('Lançamento excluído com sucesso.');
-
-        await loadData();
-
-    } catch (error) {
-        console.error(error);
-        showToast(error.message);
-    }
+  try {
+    await apiRequest(`/${id}`, { method: 'DELETE' });
+    showToast('Lançamento excluído com sucesso.');
+    await loadData();
+  } catch (error) {
+    console.error(error);
+    showToast(error.message);
+  }
 };
 
 window.deleteCategory = async function(id) {
-    const confirmed = confirm('Deseja realmente excluir esta categoria?');
+  const confirmed = confirm('Deseja realmente excluir esta categoria?');
+  if (!confirmed) return;
 
-    if (!confirmed) return;
-
-    try {
-        await apiRequest(`/categories/${id}`, {
-            method: 'DELETE'
-        });
-
-        showToast('Categoria removida com sucesso.');
-
-        await loadData();
-
-    } catch (error) {
-        console.error(error);
-        showToast(error.message);
-    }
+  try {
+    await apiRequest(`/categories/${id}`, { method: 'DELETE' });
+    showToast('Categoria removida com sucesso.');
+    await loadData();
+  } catch (error) {
+    console.error(error);
+    showToast(error.message);
+  }
 };
 
 document.getElementById('category-form').addEventListener('submit', async (e) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    const name = document.getElementById('cat-name').value.trim();
-    const type = document.getElementById('cat-type').value;
+  const name = document.getElementById('cat-name').value.trim();
+  const type = document.getElementById('cat-type').value;
+  if (!name) return;
 
-    if (!name) return;
+  try {
+    await apiRequest('/categories', {
+      method: 'POST',
+      body: JSON.stringify({ name, type })
+    });
 
-    try {
-        await apiRequest('/categories', {
-            method: 'POST',
-            body: JSON.stringify({
-                name: name,
-                type: type
-            })
-        });
-
-        document.getElementById('cat-name').value = '';
-
-        showToast(`Categoria "${name}" criada.`);
-
-        await loadData();
-
-    } catch (error) {
-        console.error(error);
-        showToast(error.message);
-    }
+    document.getElementById('cat-name').value = '';
+    showToast(`Categoria "${name}" criada.`);
+    await loadData();
+  } catch (error) {
+    console.error(error);
+    showToast(error.message);
+  }
 });
 
-document.querySelectorAll('.swatch-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.swatch-btn').forEach(b => b.classList.remove('selected'));
-    btn.classList.add('selected');
-    selectedSwatchColor = btn.dataset.color;
+function switchView(view) {
+  document.querySelectorAll('.nav-item[data-view]').forEach(b => {
+    b.classList.toggle('active', b.dataset.view === view);
   });
-});
 
-// =========================================================
-// NAVEGAÇÃO & FILTROS
-// =========================================================
-document.querySelectorAll('.nav-item').forEach(btn => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-    const view = btn.dataset.view;
-    document.getElementById('crumb-title').textContent = view;
-    document.getElementById('view-overview').style.display = view === 'overview' ? 'block' : 'none';
-    document.getElementById('view-ledger').style.display = view === 'ledger' ? 'block' : 'none';
-    document.getElementById('view-categories').style.display = view === 'categories' ? 'block' : 'none';
-  });
+  document.getElementById('crumb-title').textContent = view;
+  document.getElementById('view-overview').style.display = view === 'overview' ? 'block' : 'none';
+  document.getElementById('view-ledger').style.display = view === 'ledger' ? 'block' : 'none';
+  document.getElementById('view-categories').style.display = view === 'categories' ? 'block' : 'none';
+}
+
+document.querySelectorAll('.nav-item[data-view]').forEach(btn => {
+  btn.addEventListener('click', () => switchView(btn.dataset.view));
 });
 
 document.querySelectorAll('.seg-btn').forEach(btn => {
@@ -894,47 +686,29 @@ document.querySelectorAll('.seg-btn').forEach(btn => {
 });
 
 document.getElementById('filter-month').addEventListener('change', async () => {
-    refreshApp();
-    await updateMonthlySummary();
+  refreshApp();
+  await updateMonthlySummary();
 });
 
 document.getElementById('filter-category').addEventListener('change', refreshApp);
 document.getElementById('filter-search').addEventListener('input', refreshApp);
 
-// =========================================================
-// TOAST FEEDBACK + UNDO
-// =========================================================
-function showToast(msg, allowUndo = false) {
-    const stack = document.getElementById('toast-stack');
+function showToast(msg) {
+  const stack = document.getElementById('toast-stack');
+  const toast = document.createElement('div');
+  toast.className = 'toast';
 
-    const toast = document.createElement('div');
-    toast.className = 'toast';
+  const message = document.createElement('span');
+  message.textContent = msg;
+  toast.appendChild(message);
 
-    const message = document.createElement('span');
-    message.textContent = msg;
-
-    toast.appendChild(message);
-
-    if (allowUndo && lastDeletedTx) {
-        const undoBtn = document.createElement('button');
-
-        undoBtn.className = 'toast-undo';
-        undoBtn.textContent = 'UNDO';
-
-        undoBtn.addEventListener('click', () => {
-            transactions.push(lastDeletedTx);
-            lastDeletedTx = null;
-            toast.remove();
-            refreshApp();
-        });
-
-        toast.appendChild(undoBtn);
-    }
-
-    stack.appendChild(toast);
-
-    setTimeout(() => toast.remove(), 4000);
+  stack.appendChild(toast);
+  setTimeout(() => toast.remove(), 4000);
 }
 
-// Inicialização
+const initialHash = window.location.hash.replace('#', '');
+if (initialHash === 'ledger' || initialHash === 'categories') {
+  switchView(initialHash);
+}
+
 loadData();

@@ -40,9 +40,6 @@ html, body {
   min-height: 100vh;
 }
 
-/* =========================================================
-   GRID ARQUITETURAL CONTÍNUO (ESTILO EVERVAULT / KOYEB)
-   ========================================================= */
 .app-shell {
   display: grid;
   grid-template-columns: 232px 1fr;
@@ -53,9 +50,6 @@ html, body {
   border-right: 1px solid var(--border-hairline);
 }
 
-/* =========================================================
-   SIDEBAR
-   ========================================================= */
 .sidebar {
   background: var(--bg-canvas);
   border-right: 1px solid var(--border-hairline);
@@ -135,6 +129,7 @@ html, body {
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 500;
+  text-decoration: none;
   cursor: pointer;
   text-align: left;
   transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
@@ -185,9 +180,6 @@ html, body {
   box-shadow: 0 0 8px var(--status-income);
 }
 
-/* =========================================================
-   ÁREA PRINCIPAL & TOPBAR
-   ========================================================= */
 .main-area {
   display: flex;
   flex-direction: column;
@@ -319,9 +311,6 @@ html, body {
   fill: none;
 }
 
-/* =========================================================
-   KPI STRIP (GRID CONTÍNUO COM MARCADORES +)
-   ========================================================= */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -429,9 +418,6 @@ html, body {
   color: var(--text-muted);
 }
 
-/* =========================================================
-   SEÇÃO DE GRÁFICOS (CHART.JS)
-   ========================================================= */
 .charts-grid {
   display: grid;
   grid-template-columns: 1.65fr 1fr;
@@ -454,6 +440,7 @@ html, body {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 18px;
+  gap: 12px;
 }
 
 .panel-title {
@@ -531,9 +518,6 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
-/* =========================================================
-   LEDGER / HISTÓRICO DE MOVIMENTAÇÕES
-   ========================================================= */
 .ledger-section {
   background: var(--bg-canvas);
   flex: 1;
@@ -751,9 +735,6 @@ tbody tr:hover .row-actions {
   font-size: 12px;
 }
 
-/* =========================================================
-   VIEW DE CATEGORIAS PERSONALIZADAS
-   ========================================================= */
 .categories-layout {
   display: grid;
   grid-template-columns: 340px 1fr;
@@ -800,28 +781,6 @@ tbody tr:hover .row-actions {
   color: var(--text-muted);
 }
 
-.color-swatches {
-  display: flex;
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.swatch-btn {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
-  border: 2px solid transparent;
-  cursor: pointer;
-}
-
-.swatch-btn.selected {
-  border-color: #FFFFFF;
-  transform: scale(1.08);
-}
-
-/* =========================================================
-   MODAL DE LANÇAMENTO (CRUD)
-   ========================================================= */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -958,9 +917,6 @@ tbody tr:hover .row-actions {
   border-color: var(--border-strong);
 }
 
-/* =========================================================
-   TOAST STACK
-   ========================================================= */
 #toast-stack {
   position: fixed;
   bottom: 20px;
@@ -986,20 +942,6 @@ tbody tr:hover .row-actions {
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6);
 }
 
-.toast-undo {
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  color: var(--accent-violet-hover);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 3px;
-  cursor: pointer;
-}
-
-/* =========================================================
-   RESPONSIVO
-   ========================================================= */
 @media (max-width: 1100px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
