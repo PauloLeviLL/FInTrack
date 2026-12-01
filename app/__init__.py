@@ -1,4 +1,3 @@
-
 import os
 from flask import Flask, render_template
 from app.extensions import db
@@ -7,7 +6,10 @@ from app.extensions import db
 def create_app(test_config=None):
     app = Flask(__name__, instance_relative_config=True)
 
-    app.config["SECRET_KEY"] = "chave-desenvolvimento"
+    app.config["SECRET_KEY"] = os.environ.get(
+        "SECRET_KEY",
+        "chave-desenvolvimento"
+    )
     app.config["SQLALCHEMY_DATABASE_URI"] = "sqlite:///fintrack.db"
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
