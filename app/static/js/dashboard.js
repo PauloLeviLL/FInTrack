@@ -135,6 +135,51 @@ function populateCategorySelects() {
     updateTransactionCategorySelect();
 }
 
+
+function populateMonthSelect() {
+    const monthSelect = document.getElementById('filter-month');
+
+    const currentFilter = monthSelect.value;
+
+    // Mantém a opção de visualizar todos os meses
+    monthSelect.replaceChildren();
+
+    const allOption = document.createElement('option');
+    allOption.value = 'all';
+    allOption.textContent = 'Todos os meses';
+    monthSelect.appendChild(allOption);
+
+    // Descobre os meses que possuem transações
+    const months = [...new Set(
+        transactions.map(t => t.date.slice(0, 7))
+    )].sort().reverse();
+
+    // Cria uma opção para cada mês encontrado
+    months.forEach(month => {
+        const [year, monthNumber] = month.split('-').map(Number);
+
+        const date = new Date(year, monthNumber - 1);
+
+        const option = document.createElement('option');
+        option.value = month;
+
+        option.textContent = date.toLocaleDateString('pt-BR', {
+            month: 'long',
+            year: 'numeric'
+        });
+
+        monthSelect.appendChild(option);
+    });
+
+    // Mantém o mês selecionado, se ainda existir
+    if (months.includes(currentFilter)) {
+        monthSelect.value = currentFilter;
+    } else {
+        monthSelect.value = 'all';
+    }
+}
+
+
 function updateTransactionCategorySelect(selectedCategoryId = null) {
     const modalSel = document.getElementById('tx-category');
     const transactionType = document.getElementById('tx-type').value;
@@ -382,35 +427,54 @@ function renderLedger(list) {
         `${list.length} registros`;
 }
 
-function updateCharts(list) {
-    const days = ['01', '05', '10', '15', '20', '25', '30'];
 
-    const incomeSeries = days.map((_, idx) => {
-        const start = idx * 5 + 1;
-        const end = start + 4;
+function updateCharts() {
+    // Obtém o mês selecionado no filtro
+    const selectedMonth = document.getElementById('filter-month').value;
 
-        return list
+    let monthlyTransactions = transactions;
+    let daysInMonth = 31;
+
+    // Se um mês específico estiver selecionado
+    if (selectedMonth !== 'all') {
+        const [year, month] = selectedMonth.split('-').map(Number);
+
+        // Descobre quantos dias existem no mês
+        daysInMonth = new Date(year, month, 0).getDate();
+
+        // Mantém somente as transações daquele mês
+        monthlyTransactions = transactions.filter(t =>
+            t.date.startsWith(selectedMonth)
+        );
+    }
+
+    // Cria os dias do gráfico
+    const days = Array.from(
+        { length: daysInMonth },
+        (_, index) => String(index + 1).padStart(2, '0')
+    );
+
+    // Agrupa receitas por dia
+    const incomeSeries = days.map(day => {
+        return monthlyTransactions
             .filter(t =>
                 t.type === 'income' &&
-                Number(t.date.slice(8, 10)) >= start &&
-                Number(t.date.slice(8, 10)) <= end
+                t.date.slice(8, 10) === day
             )
             .reduce((sum, t) => sum + t.amount, 0);
     });
 
-    const expenseSeries = days.map((_, idx) => {
-        const start = idx * 5 + 1;
-        const end = start + 4;
-
-        return list
+    // Agrupa despesas por dia
+    const expenseSeries = days.map(day => {
+        return monthlyTransactions
             .filter(t =>
                 t.type === 'expense' &&
-                Number(t.date.slice(8, 10)) >= start &&
-                Number(t.date.slice(8, 10)) <= end
+                t.date.slice(8, 10) === day
             )
             .reduce((sum, t) => sum + t.amount, 0);
     });
 
+    // Atualiza o gráfico de fluxo de caixa
     if (cashflowChartInstance) cashflowChartInstance.destroy();
 
     const ctxLine = document.getElementById('cashflowChart').getContext('2d');
@@ -418,7 +482,7 @@ function updateCharts(list) {
     cashflowChartInstance = new Chart(ctxLine, {
         type: 'line',
         data: {
-            labels: days.map(d => `Dia ${d}`),
+            labels: days.map(day => `Dia ${day}`),
             datasets: [
                 {
                     label: 'Receitas',
@@ -426,7 +490,7 @@ function updateCharts(list) {
                     borderColor: '#635BFF',
                     backgroundColor: 'rgba(99, 91, 255, 0.12)',
                     borderWidth: 2,
-                    pointRadius: 3,
+                    pointRadius: 2,
                     pointBackgroundColor: '#635BFF',
                     tension: 0.35,
                     fill: true
@@ -437,7 +501,7 @@ function updateCharts(list) {
                     borderColor: '#F87171',
                     backgroundColor: 'rgba(248, 113, 113, 0.06)',
                     borderWidth: 1.75,
-                    pointRadius: 3,
+                    pointRadius: 2,
                     pointBackgroundColor: '#F87171',
                     tension: 0.35,
                     fill: true
@@ -447,16 +511,21 @@ function updateCharts(list) {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
+            plugins: {
+                legend: { display: false }
+            },
             scales: {
                 x: {
                     grid: { color: '#161B26' },
                     ticks: {
                         color: '#525B6E',
-                        font: { family: 'JetBrains Mono', size: 10 }
+                        font: { family: 'JetBrains Mono', size: 10 },
+                        autoSkip: true,
+                        maxTicksLimit: 10
                     }
                 },
                 y: {
+                    beginAtZero: true,
                     grid: { color: '#161B26' },
                     ticks: {
                         color: '#525B6E',
@@ -468,12 +537,15 @@ function updateCharts(list) {
         }
     });
 
+    // Agrupa despesas por categoria
     const expenseTotals = {};
 
-    list.filter(t => t.type === 'expense').forEach(t => {
-        expenseTotals[t.categoryId] =
-            (expenseTotals[t.categoryId] || 0) + t.amount;
-    });
+    monthlyTransactions
+        .filter(t => t.type === 'expense')
+        .forEach(t => {
+            expenseTotals[t.categoryId] =
+                (expenseTotals[t.categoryId] || 0) + t.amount;
+        });
 
     const entries = Object.entries(expenseTotals)
         .map(([catId, total]) => {
@@ -488,6 +560,7 @@ function updateCharts(list) {
         })
         .sort((a, b) => b.total - a.total);
 
+    // Atualiza o gráfico de categorias
     if (categoryChartInstance) categoryChartInstance.destroy();
 
     const ctxDonut = document.getElementById('categoryChart').getContext('2d');
@@ -513,10 +586,13 @@ function updateCharts(list) {
             responsive: true,
             maintainAspectRatio: false,
             cutout: '72%',
-            plugins: { legend: { display: false } }
+            plugins: {
+                legend: { display: false }
+            }
         }
     });
 
+    // Atualiza a lista de despesas por categoria
     const breakdownEl = document.getElementById('category-breakdown');
     breakdownEl.replaceChildren();
 
@@ -552,6 +628,7 @@ function updateCharts(list) {
         breakdownEl.appendChild(empty);
     }
 }
+
 
 function renderCategoriesView() {
     document.getElementById('cat-total-pill').textContent =
@@ -612,6 +689,7 @@ function renderCategoriesView() {
 
 function refreshApp() {
     populateCategorySelects();
+    populateMonthSelect();
 
     const filtered = getFilteredTransactions();
 
