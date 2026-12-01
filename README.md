@@ -1,16 +1,18 @@
 # FinTrack — Gerenciador Financeiro Pessoal
 
-O **FinTrack** é uma aplicação web de gerenciamento financeiro pessoal desenvolvida para organizar receitas e despesas, acompanhar o saldo financeiro e visualizar informações por meio de indicadores e relatórios.
+O **FinTrack** é uma aplicação web de gerenciamento financeiro pessoal desenvolvida para organizar receitas e despesas, acompanhar o saldo financeiro e visualizar informações por meio de indicadores e relatórios interativos.
 
-O projeto foi desenvolvido com Python e Flask no backend, SQLite para persistência dos dados e HTML, CSS e JavaScript no frontend.
+O projeto foi desenvolvido com Python e Flask no backend, SQLAlchemy para integração com bancos de dados e HTML, CSS e JavaScript no frontend.
+
+**A aplicação está disponível online:** [Acessar FinTrack](https://fintrack-y30w.onrender.com)
 
 ## Demonstração
 
-## Dashboard
+### Dashboard
 
 ![Dashboard do FinTrack](docs/imagens/dashboard.png)
 
-## Relatórios financeiros
+### Relatórios financeiros
 
 ![Relatórios do FinTrack](docs/imagens/reports.png)
 
@@ -32,8 +34,11 @@ O projeto foi desenvolvido com Python e Flask no backend, SQLite para persistên
 |---|---|
 | Python | Linguagem principal do backend |
 | Flask | Framework web |
-| Flask-SQLAlchemy | Integração com o banco de dados |
-| SQLite | Persistência dos dados |
+| Flask-SQLAlchemy | Integração com bancos de dados |
+| SQLite | Banco de dados no ambiente de desenvolvimento |
+| PostgreSQL | Banco de dados em produção |
+| Neon | Hospedagem do banco PostgreSQL |
+| Render | Hospedagem da aplicação |
 | HTML5 | Estrutura das páginas |
 | CSS3 | Estilização e responsividade |
 | JavaScript | Interatividade e comunicação com a API |
@@ -66,6 +71,11 @@ FinTrack/
 │   ├── extensions.py
 │   └── __init__.py
 │
+├── docs/
+│   └── imagens/
+│       ├── dashboard.png
+│       └── reports.png
+│
 ├── tests/
 │   ├── conftest.py
 │   ├── test_app.py
@@ -74,6 +84,7 @@ FinTrack/
 │   └── test_reports.py
 │
 ├── instance/
+├── requirements.txt
 ├── run.py
 └── README.md
 ```
@@ -82,8 +93,8 @@ FinTrack/
 
 ### 1. Pré-requisitos
 
-- Python 3.13
-- Git
+- Python 3.13 ou superior compatível com as dependências.
+- Git.
 
 ### 2. Clone o repositório
 
@@ -130,6 +141,8 @@ A aplicação estará disponível em:
 http://127.0.0.1:5000
 ```
 
+No ambiente local, o projeto utiliza SQLite automaticamente.
+
 ## Executando os testes
 
 Com o ambiente virtual ativado, execute:
@@ -144,6 +157,17 @@ Para visualizar a cobertura de testes:
 python -m pytest --cov=app --cov-report=term-missing
 ```
 
+## Deploy e infraestrutura
+
+O FinTrack está publicado utilizando:
+
+- **Render:** hospedagem da aplicação Flask.
+- **Neon:** hospedagem do banco de dados PostgreSQL.
+
+A aplicação utiliza variáveis de ambiente para configurar a conexão com o banco de dados e a chave secreta.
+
+No ambiente de desenvolvimento, utiliza SQLite. Em produção, utiliza PostgreSQL.
+
 ## Objetivos do projeto
 
 O FinTrack foi desenvolvido como projeto de estudo e portfólio, com o objetivo de praticar:
@@ -155,9 +179,12 @@ O FinTrack foi desenvolvido como projeto de estudo e portfólio, com o objetivo 
 - Integração entre frontend e backend.
 - Construção de interfaces responsivas.
 - Testes automatizados e organização de código.
+- Publicação e hospedagem de aplicações web.
 
 ## Autor
 
 **Paulo Levi**
 
 Estudante de Engenharia de Software e desenvolvedor em formação.
+
+[GitHub](https://github.com/PauloLeviLL)
