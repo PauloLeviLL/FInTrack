@@ -451,6 +451,93 @@ def financial_summary():
         "balance": str(balance)
     })
 
+
+@transactions_bp.route("/monthly-summary", methods=["GET"])
+def monthly_summary():
+    month = request.args.get("month")
+    year = request.args.get("year")
+
+    try:
+        current_date = date.today()
+
+        selected_month = int(month) if month else current_date.month
+        selected_year = int(year) if year else current_date.year
+
+        if not 1 <= selected_month <= 12:
+            raise ValueError
+
+        if not 1900 <= selected_year <= 2100:
+            raise ValueError
+
+    except (TypeError, ValueError):
+        return jsonify({
+            "error": "Mês ou ano inválido"
+        }), 400
+
+    # Calcula o primeiro dia do mês selecionado
+    start_date = date(selected_year, selected_month, 1)
+
+    # Calcula o primeiro dia do mês seguinte
+    if selected_month == 12:
+        end_date = date(selected_year + 1, 1, 1)
+    else:
+        end_date = date(selected_year, selected_month + 1, 1)
+
+    # Consulta o mês anterior
+    if selected_month == 1:
+        previous_start = date(selected_year - 1, 12, 1)
+    else:
+        previous_start = date(selected_year, selected_month - 1, 1)
+
+    # Busca as transações do mês atual e anterior
+    transactions = Transaction.query.filter(
+        Transaction.date >= previous_start,
+        Transaction.date < end_date
+    ).all()
+
+    total_income = Decimal("0.00")
+    total_expense = Decimal("0.00")
+    previous_income = Decimal("0.00")
+    previous_expense = Decimal("0.00")
+
+    for transaction in transactions:
+        if previous_start <= transaction.date < start_date:
+            if transaction.type == "income":
+                previous_income += transaction.amount
+            elif transaction.type == "expense":
+                previous_expense += transaction.amount
+
+        elif start_date <= transaction.date < end_date:
+            if transaction.type == "income":
+                total_income += transaction.amount
+            elif transaction.type == "expense":
+                total_expense += transaction.amount
+
+    balance = total_income - total_expense
+    previous_balance = previous_income - previous_expense
+
+    # Calcula a variação percentual do saldo
+    if previous_balance != 0:
+        balance_change = (
+            (balance - previous_balance) / abs(previous_balance)
+        ) * 100
+    else:
+        balance_change = None
+
+    return jsonify({
+        "month": selected_month,
+        "year": selected_year,
+        "total_income": str(total_income),
+        "total_expense": str(total_expense),
+        "balance": str(balance),
+        "previous_balance": str(previous_balance),
+        "balance_change": (
+            str(round(balance_change, 2))
+            if balance_change is not None
+            else None
+        )
+    }), 200
+
 @transactions_bp.route("/expenses-by-category", methods=["GET"])
 def expenses_by_category():
     query = db.session.query(

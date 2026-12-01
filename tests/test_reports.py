@@ -191,3 +191,126 @@ def test_listar_transacoes_com_ano_invalido(client):
 
     assert resposta.status_code == 400
     assert "error" in resposta.json
+
+
+def test_resumo_mensal_sem_transacoes(client):
+    resposta = client.get(
+        "/transactions/monthly-summary?month=11&year=2026"
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json["total_income"] == "0.00"
+    assert resposta.json["total_expense"] == "0.00"
+    assert resposta.json["balance"] == "0.00"
+    assert resposta.json["previous_balance"] == "0.00"
+    assert resposta.json["balance_change"] is None
+
+
+def test_resumo_mensal_com_transacoes(client):
+    income_category = client.post(
+        "/transactions/categories",
+        json={"name": "Salário", "type": "income"}
+    ).json["id"]
+
+    expense_category = client.post(
+        "/transactions/categories",
+        json={"name": "Alimentação", "type": "expense"}
+    ).json["id"]
+
+    client.post(
+        "/transactions/",
+        json={
+            "title": "Salário",
+            "amount": "3000.00",
+            "type": "income",
+            "category_id": income_category,
+            "date": "2026-10-10"
+        }
+    )
+
+    client.post(
+        "/transactions/",
+        json={
+            "title": "Salário",
+            "amount": "4000.00",
+            "type": "income",
+            "category_id": income_category,
+            "date": "2026-11-10"
+        }
+    )
+
+    client.post(
+        "/transactions/",
+        json={
+            "title": "Mercado",
+            "amount": "1000.00",
+            "type": "expense",
+            "category_id": expense_category,
+            "date": "2026-11-15"
+        }
+    )
+
+    resposta = client.get(
+        "/transactions/monthly-summary?month=11&year=2026"
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json["total_income"] == "4000.00"
+    assert resposta.json["total_expense"] == "1000.00"
+    assert resposta.json["balance"] == "3000.00"
+    assert resposta.json["previous_balance"] == "3000.00"
+    assert resposta.json["balance_change"] == "0.00"
+
+
+def test_resumo_mensal_com_mes_invalido(client):
+    resposta = client.get(
+        "/transactions/monthly-summary?month=13&year=2026"
+    )
+
+    assert resposta.status_code == 400
+
+
+def test_resumo_mensal_com_ano_invalido(client):
+    resposta = client.get(
+        "/transactions/monthly-summary?month=11&year=2200"
+    )
+
+    assert resposta.status_code == 400
+
+
+def test_resumo_mensal_comparacao_entre_janeiro_e_dezembro(client):
+    income_category = client.post(
+        "/transactions/categories",
+        json={"name": "Salário", "type": "income"}
+    ).json["id"]
+
+    client.post(
+        "/transactions/",
+        json={
+            "title": "Salário anterior",
+            "amount": "2000.00",
+            "type": "income",
+            "category_id": income_category,
+            "date": "2025-12-15"
+        }
+    )
+
+    client.post(
+        "/transactions/",
+        json={
+            "title": "Salário atual",
+            "amount": "3000.00",
+            "type": "income",
+            "category_id": income_category,
+            "date": "2026-01-15"
+        }
+    )
+
+    resposta = client.get(
+        "/transactions/monthly-summary?month=1&year=2026"
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.json["total_income"] == "3000.00"
+    assert resposta.json["previous_balance"] == "2000.00"
+    assert resposta.json["balance_change"] == "50.00"

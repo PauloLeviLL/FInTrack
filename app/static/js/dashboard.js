@@ -85,6 +85,7 @@ async function loadData() {
         categories = categoriesData.categories.map(normalizeCategory);
 
         refreshApp();
+        await updateMonthlySummary();
 
     } catch (error) {
         console.error('Erro ao carregar dados:', error);
@@ -158,23 +159,101 @@ function updateTransactionCategorySelect(selectedCategoryId = null) {
     }
 }
 
-function updateKPIs(list) {
-  const incomeList = list.filter(t => t.type === 'income');
-  const expenseList = list.filter(t => t.type === 'expense');
 
-  const totalIncome = incomeList.reduce((acc, t) => acc + t.amount, 0);
-  const totalExpense = expenseList.reduce((acc, t) => acc + t.amount, 0);
-  const balance = totalIncome - totalExpense;
-  const savingsRate = totalIncome > 0 ? ((balance / totalIncome) * 100) : 0;
+    async function updateMonthlySummary() {
+        const selectedMonth = document.getElementById('filter-month').value;
 
-  document.getElementById('kpi-balance').textContent = fmtBRL(balance);
-  document.getElementById('kpi-balance-sub').textContent = `${list.length} lançamentos no período`;
-  document.getElementById('kpi-income').textContent = fmtBRL(totalIncome);
-  document.getElementById('kpi-income-count').textContent = `${incomeList.length} entradas`;
-  document.getElementById('kpi-expense').textContent = fmtBRL(totalExpense);
-  document.getElementById('kpi-expense-count').textContent = `${expenseList.length} saídas`;
-  document.getElementById('kpi-savings').textContent = `${savingsRate.toFixed(1)}%`;
+        // Define se o resumo será geral ou mensal.
+    const isAllMonths = selectedMonth === 'all';
+
+    let period = null;
+    let year = null;
+    let month = null;
+
+    if (!isAllMonths) {
+        [year, month] = selectedMonth.split('-');
+        period = selectedMonth;
+    }
+
+    try {
+        const summary = isAllMonths
+        ? await apiRequest('/summary')
+        : await apiRequest(
+            `/monthly-summary?month=${month}&year=${year}`
+        );
+
+        const totalIncome = Number(summary.total_income);
+        const totalExpense = Number(summary.total_expense);
+        const balance = Number(summary.balance);
+
+        // Calcula a taxa de retenção
+        const savingsRate = totalIncome > 0
+            ? (balance / totalIncome) * 100
+            : 0;
+
+        // Conta os lançamentos do mês, sem interferência
+        // dos filtros de categoria, pesquisa ou tipo.
+        const monthlyTransactions = isAllMonths
+        ? transactions
+        : transactions.filter(tx => tx.date.startsWith(period));
+
+        const incomeCount = monthlyTransactions.filter(
+            tx => tx.type === 'income'
+        ).length;
+
+        const expenseCount = monthlyTransactions.filter(
+            tx => tx.type === 'expense'
+        ).length;
+
+        document.getElementById('kpi-balance').textContent =
+            fmtBRL(balance);
+
+        document.getElementById('kpi-balance-sub').textContent =
+            `${monthlyTransactions.length} lançamentos no mês`;
+
+        document.getElementById('kpi-income').textContent =
+            fmtBRL(totalIncome);
+
+        document.getElementById('kpi-income-count').textContent =
+            `${incomeCount} entradas`;
+
+        document.getElementById('kpi-expense').textContent =
+            fmtBRL(totalExpense);
+
+        document.getElementById('kpi-expense-count').textContent =
+            `${expenseCount} saídas`;
+
+        document.getElementById('kpi-savings').textContent =
+            `${savingsRate.toFixed(1)}%`;
+
+        // Exibe a comparação mensal somente quando existe um mês específico.
+    const badge = document.getElementById('kpi-balance-badge');
+
+    if (isAllMonths) {
+        badge.textContent = 'GERAL';
+        badge.className = 'kpi-badge neutral';
+    } else if (summary.balance_change === null) {
+        badge.textContent = 'SEM BASE';
+        badge.className = 'kpi-badge neutral';
+    } else {
+        const change = Number(summary.balance_change);
+
+        badge.textContent =
+            `${change > 0 ? '+' : ''}${change.toFixed(1)}%`;
+
+        badge.className = change > 0
+            ? 'kpi-badge up'
+            : change < 0
+                ? 'kpi-badge down'
+                : 'kpi-badge neutral';
+    }
+
+    } catch (error) {
+        console.error('Erro ao carregar resumo mensal:', error);
+        showToast(error.message);
+    }
 }
+
 
 function renderLedger(list) {
     const createRows = () => {
@@ -532,12 +611,13 @@ function renderCategoriesView() {
 }
 
 function refreshApp() {
-  populateCategorySelects();
-  const filtered = getFilteredTransactions();
-  updateKPIs(filtered);
-  renderLedger(filtered);
-  updateCharts(filtered);
-  renderCategoriesView();
+    populateCategorySelects();
+
+    const filtered = getFilteredTransactions();
+
+    renderLedger(filtered);
+    updateCharts(filtered);
+    renderCategoriesView();
 }
 
 // =========================================================
@@ -735,9 +815,12 @@ document.querySelectorAll('.seg-btn').forEach(btn => {
   });
 });
 
-['filter-month', 'filter-category'].forEach(id => {
-  document.getElementById(id).addEventListener('change', refreshApp);
+document.getElementById('filter-month').addEventListener('change', async () => {
+    refreshApp();
+    await updateMonthlySummary();
 });
+
+document.getElementById('filter-category').addEventListener('change', refreshApp);
 document.getElementById('filter-search').addEventListener('input', refreshApp);
 
 // =========================================================
